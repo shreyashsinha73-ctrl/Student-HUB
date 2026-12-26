@@ -3,6 +3,7 @@ import os
 import time
 
 import requests
+import streamlit as st
 
 BASE_URL = os.getenv("STUDENT_HUB_API_URL", "http://127.0.0.1:8000").rstrip("/")
 TIMEOUT = 8
@@ -21,10 +22,18 @@ def _readable(detail):
     return str(detail)
 
 
-def request(method, path, **kwargs):
+def request(method, path, auth=True, **kwargs):
     """Send a request and return parsed JSON, or raise APIError."""
+    headers = dict(kwargs.pop("headers", None) or {})
+    if auth:
+        token = st.session_state.get("access_token")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+
     try:
-        response = requests.request(method, BASE_URL + path, timeout=TIMEOUT, **kwargs)
+        response = requests.request(
+            method, BASE_URL + path, timeout=TIMEOUT, headers=headers, **kwargs
+        )
     except requests.ConnectionError:
         raise APIError(f"Cannot reach the backend at {BASE_URL}. Is uvicorn running?")
     except requests.Timeout:
@@ -45,6 +54,25 @@ def request(method, path, **kwargs):
     if body is None:
         raise APIError("The backend returned an invalid JSON response.")
     return body
+
+
+def register_user(username, email, password):
+    return request(
+        "POST",
+        "/register",
+        auth=False,
+        json={"username": username, "email": email, "password": password},
+    )
+
+
+def login_user(username, password):
+    # OAuth2PasswordRequestForm expects form-encoded data (`data=`), not `json=`
+    return request(
+        "POST",
+        "/login",
+        auth=False,
+        data={"username": username, "password": password},
+    )
 
 
 def get_students():
@@ -83,7 +111,7 @@ def ping(path):
     """Return (online, latency in ms, message) for a GET endpoint."""
     start = time.perf_counter()
     try:
-        request("GET", path)
+        request("GET", path, auth=False)
         online, message = True, "OK"
     except APIError as exc:
         online, message = False, str(exc)

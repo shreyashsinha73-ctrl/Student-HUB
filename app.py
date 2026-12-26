@@ -327,14 +327,65 @@ def status_page():
     st.caption("POST, PUT and DELETE are not probed because they would change data.")
 
 
+def login_screen():
+    st.markdown('<div class="brand">STUDENT HUB</div>', unsafe_allow_html=True)
+    st.caption("Sign in to manage student records.")
+
+    tab_login, tab_register = st.tabs(["Login", "Register"])
+
+    with tab_login:
+        with st.form("login_form"):
+            username = st.text_input("Username")
+            password = st.text_input("Password", type="password")
+            submitted = st.form_submit_button("Sign in", type="primary")
+        if submitted:
+            if not username or not password:
+                st.error("Enter both username and password.")
+            else:
+                try:
+                    data = api.login_user(username.strip(), password)
+                    st.session_state["access_token"] = data["access_token"]
+                    st.session_state["username"] = username.strip()
+                    fetch.clear()
+                    st.rerun()
+                except api.APIError as exc:
+                    st.error(str(exc))
+
+    with tab_register:
+        with st.form("register_form"):
+            new_user = st.text_input("Username", key="reg_user")
+            new_email = st.text_input("Email", key="reg_email")
+            new_password = st.text_input("Password", type="password", key="reg_pass")
+            submitted = st.form_submit_button("Create account", type="primary")
+        if submitted:
+            if not new_user or not new_email or not new_password:
+                st.error("All fields are required.")
+            else:
+                try:
+                    api.register_user(new_user.strip(), new_email.strip(), new_password)
+                    st.success("Account created! Switch to the Login tab to sign in.")
+                except api.APIError as exc:
+                    st.error(str(exc))
+
 def main():
     st.set_page_config(page_title="Student Hub", page_icon="🎓", layout="wide")
     st.markdown(CSS, unsafe_allow_html=True)
     st.session_state.setdefault("nonce", 0)
+
+    if not st.session_state.get("access_token"):
+        login_screen()
+        return
+
     st.sidebar.markdown('<div class="brand">STUDENT HUB</div>', unsafe_allow_html=True)
-    st.sidebar.caption("Smart Student Management System")
+    st.sidebar.caption(f"Signed in as {st.session_state.get('username', 'user')}")
     page = st.sidebar.radio("Navigation", PAGES, key="page")
     st.sidebar.button("Refresh data", on_click=fetch.clear)
+    if st.sidebar.button("Logout"):
+        st.session_state.pop("access_token", None)
+        st.session_state.pop("username", None)
+        fetch.clear()
+        st.rerun()
+
     st.title(page)
 
     if "flash" in st.session_state:
@@ -351,6 +402,11 @@ def main():
     try:
         renderers[PAGES.index(page)]()
     except api.APIError as exc:
+        if str(exc).startswith("401:"):
+            st.session_state.pop("access_token", None)
+            st.session_state.pop("username", None)
+            fetch.clear()
+            st.rerun()
         st.error(str(exc))
     except (KeyError, TypeError, ValueError):
         st.error("Some student data is incomplete or malformed. Check students.json.")
