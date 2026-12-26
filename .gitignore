@@ -1,0 +1,21 @@
+# Environment variables (contains your real MySQL password!)
+.env
+
+# Virtual environments
+.venv_wsl/
+.venv/
+venv/
+env/
+
+# Python cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# VS Code & OS junk
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Optional: uncomment the line below if you don't want to push your old JSON data
+# students.json
